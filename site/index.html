@@ -1,0 +1,98 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Madison degree-day & precipitation outlook</title>
+<link rel="stylesheet" href="style.css?v=12">
+</head>
+<body>
+<main class="viz-root">
+  <header>
+    <h1>Madison degree-day &amp; precipitation outlook</h1>
+    <p class="sub" id="sub">Loading…</p>
+  </header>
+
+  <div class="controls" role="toolbar" aria-label="Chart options">
+    <div class="seg" role="radiogroup" aria-label="Variable" id="metric">
+      <button role="radio" data-v="hdd" aria-checked="true">Heating</button>
+      <button role="radio" data-v="cdd" aria-checked="false">Cooling</button>
+      <button role="radio" data-v="fdd" aria-checked="false">Freezing</button>
+      <button role="radio" data-v="pcpn" aria-checked="false">Precip</button>
+      <button role="radio" data-v="snow" aria-checked="false">Snow</button>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="Accumulation view" id="mode">
+      <button role="radio" data-v="total" aria-checked="true">Total</button>
+      <button role="radio" data-v="dep" aria-checked="false">Departure from normal</button>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="Time window" id="span">
+      <button role="radio" data-v="focus" aria-checked="true">Last 30 days + forecast</button>
+      <button role="radio" data-v="season" aria-checked="false">Full season</button>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="GEFS forecast length" id="gefs" hidden>
+      <button role="radio" data-v="35" aria-checked="true">GEFS: 35 days</button>
+      <button role="radio" data-v="16" aria-checked="false">16 days</button>
+      <button role="radio" data-v="off" aria-checked="false">Off</button>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="ECMWF 46-day ensemble" id="ec46" hidden>
+      <button role="radio" data-v="on" aria-checked="true">ECMWF 46d: on</button>
+      <button role="radio" data-v="off" aria-checked="false">Off</button>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="Lake ice" id="lakes-ctl" hidden>
+      <button role="radio" data-v="off" aria-checked="true">Lake ice: off</button>
+      <button role="radio" data-v="on" aria-checked="false">On</button>
+    </div>
+    <div class="seg" role="radiogroup" aria-label="Percentile period" id="period">
+      <button role="radio" data-v="all" aria-checked="true">Percentiles: all years</button>
+      <button role="radio" data-v="recent" aria-checked="false">1991–2020</button>
+    </div>
+  </div>
+
+  <section class="tiles" id="tiles" aria-live="polite"></section>
+
+  <section class="card" id="lakes" hidden>
+    <div class="card-head">
+      <h2>Lake ice: freezing degree days toward freeze-over</h2>
+      <div class="legend" id="lake-legend"></div>
+    </div>
+    <div class="lakes" id="lake-gauges"></div>
+    <p class="note" id="lake-note"></p>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 id="acc-title">Season accumulation</h2>
+      <div class="legend" id="acc-legend"></div>
+    </div>
+    <div class="chart" id="acc-chart"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2 id="daily-title">Daily degree days</h2>
+      <div class="legend" id="daily-legend"></div>
+    </div>
+    <div class="chart" id="daily-chart"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Forecast totals</h2></div>
+    <div class="table-wrap"><table id="summary"></table></div>
+    <p class="note" id="summary-note"></p>
+  </section>
+
+  <section class="card">
+    <div class="card-head"><h2>Daily forecast</h2></div>
+    <div class="table-wrap"><table id="daily-table"></table></div>
+    <p class="note" id="daily-note"></p>
+  </section>
+
+  <section class="card method">
+    <h2>Method</h2>
+    <ul id="method"></ul>
+  </section>
+</main>
+<div class="tooltip" id="tip" role="status" hidden></div>
+<script src="app.js?v=16"></script>
+</body>
+</html>
