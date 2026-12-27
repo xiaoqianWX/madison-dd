@@ -29,14 +29,10 @@
       <button role="radio" data-v="focus" aria-checked="true">Last 30 days + forecast</button>
       <button role="radio" data-v="season" aria-checked="false">Full season</button>
     </div>
-    <div class="seg" role="radiogroup" aria-label="GEFS forecast length" id="gefs" hidden>
-      <button role="radio" data-v="35" aria-checked="true">GEFS: 35 days</button>
+    <div class="seg" role="radiogroup" aria-label="Extended-range ensembles (GEFS, ECMWF 46-day)" id="ext" hidden>
+      <button role="radio" data-v="off" aria-checked="false">Extended range: off</button>
       <button role="radio" data-v="16" aria-checked="false">16 days</button>
-      <button role="radio" data-v="off" aria-checked="false">Off</button>
-    </div>
-    <div class="seg" role="radiogroup" aria-label="ECMWF 46-day ensemble" id="ec46" hidden>
-      <button role="radio" data-v="on" aria-checked="true">ECMWF 46d: on</button>
-      <button role="radio" data-v="off" aria-checked="false">Off</button>
+      <button role="radio" data-v="full" aria-checked="true">Full</button>
     </div>
     <div class="seg" role="radiogroup" aria-label="Lake ice" id="lakes-ctl" hidden>
       <button role="radio" data-v="off" aria-checked="true">Lake ice: off</button>
@@ -93,6 +89,6 @@
   </section>
 </main>
 <div class="tooltip" id="tip" role="status" hidden></div>
-<script src="app.js?v=16"></script>
+<script src="app.js?v=19"></script>
 </body>
 </html>

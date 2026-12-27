@@ -55,7 +55,10 @@ mirror's index and file disagreed, and a cut-off `sf` message decoded to 8.5 bil
 - **Normals**: NCEI 1991–2020 daily HDD/CDD, precipitation and snowfall (via ACIS). There is no NCEI base-32
   normal, so the FDD normal is the 1991–2020 mean of daily FDD at MSN, smoothed with a 31-day circular running mean.
 - **Observed**: ACIS `MSNthr`; days or values not yet in ACIS (it lags about a day, snowfall sometimes longer)
-  come from the NWS CLI report via IEM.
+  come from the NWS CLI report via IEM. IEM is only a fill-in source, so when it is down (it was unreachable on
+  2026-12-06) the build gives it one short retry and then skips it: missing values come from the last build's
+  `data.json`, and the hourly ASOS reports for a run's first day come from aviationweather.gov's METAR feed
+  (0.1 °C T-group temperatures, P-group precipitation, present-weather codes).
 - **History** (`climo.json`): every day of the ACIS threaded record from 1869-01-01 (downtown/UW sites,
   the airport since 1939), same rounding. 17 missing temperatures, all in gaps of 6 days or less, are linearly
   interpolated. Precipitation (from 1869) and snowfall (from 1884) are not interpolated: a missing snowfall is
@@ -125,15 +128,17 @@ and snowfall = 6-h APCP × that member's 6-h mean CSNOW at 10:1) are worked out 
 the GEFS line is a true mean of member degree days and snowfall, not degree days of a mean temperature. The
 members' daily values are kept in `data.json` (`mem`), and the page shows their 10th–90th percentile on the
 accumulation chart and in the totals table, with a count of members that would set a record. The 35-day run adds
-a "Weeks 3–4" column and a second season total at the run's last day. A toolbar control shows GEFS for all 35 days, only its first
-16 (to 384 h, the other models' horizon, since its mean drifts toward the model's climatology later on), or hides it;
-the choice is kept in the browser's localStorage. A 00Z run's 0–384 h files are up ~6.5 h after
+a "Weeks 3–4" column and a second season total at the run's last day. The toolbar's "Extended range" control
+covers both ensembles (GEFS and ECMWF 46d): Full shows each whole run, 16 days cuts both at the page's first 16
+forecast days (where GFS ends, so the older ECMWF 46d run still fills the 1–14 day columns), and Off hides them.
+The choice is kept in the browser's localStorage (`madison-dd:ext`). A 00Z run's 0–384 h files are up ~6.5 h after
 init, but its 390–840 h range follows only ~25–28 h after init (01–04Z the next day), so the page's GEFS is
 usually a day older than GFS and IFS; discovery lists the bucket and requires every member's inventory for every step.
 
 ECMWF's 46-day ensemble is not on its free open-data portal (that carries only the 15-day products). Its
 real-time run reaches the free S2S archive 48 hours after dissemination, so day D's 00Z run is out by about
-D + 2 d 11 h and is always the oldest run on the page; its first two or three days are already observed and
+D + 2 d 7.5 h (the Dec 6 run was there at 07:30Z Dec 8; the build starts checking 2 d 6 h after init) and is always
+the oldest run on the page; its first two or three days are already observed and
 dropped. Requests are cropped to the four 1.5° points around MSN: a run is 60,398 fields, 12.9 MB in four requests,
 but the perturbed members' 6-hourly request takes about 10 minutes at the Data Store (it works through one
 user's requests in turn, so splitting it does not help). `build.py` therefore runs this model in a thread beside
@@ -141,9 +146,8 @@ the others; a check for a newer run costs about 30 s, and an unchanged run is re
 member's daily snowfall is spread over that day's four 6-h buckets in proportion to its precipitation. The
 1.5° grid costs little at MSN: on six IFS HRES runs (00Z Dec 1–6, 2026), bilinear from only the four 1.5°
 points instead of the 0.1° grid gave daily highs within 0.5 °F on average (bias +0.05 °F), lows 0.8 °F colder,
-and +0.45 HDD a day (+3 to +9 per 14 days); see `analysis/ec46/resolution.py`. The toolbar has an on/off
-control for it (on by default, remembered in localStorage); with it on, the totals table can add a "Weeks 5–6"
-column.
+and +0.45 HDD a day (+3 to +9 per 14 days); see `analysis/ec46/resolution.py`. With the extended-range
+control on Full, the totals table can add a "Weeks 5–6" column.
 
 Each field is bilinearly interpolated to 43.141°N, 89.345°W, with no bias correction or elevation
 adjustment. The page uses WN3's ensemble-mean hourly temperature and precipitation. Its daily max/min, and so its

@@ -6,10 +6,10 @@
 - FDD normal: NCEI has no base-32 normal, so it is the 1991-2020 mean of daily FDD at MSN, smoothed with a
   31-day circular running mean.
 - ACIS lags a day or so; recent days (or single elements) missing there come from the NWS CLI report
-  (CLIMSN, via IEM).
+  (CLIMSN, via IEM), or, when IEM is down, from the last build's observed values.
 - Hourly ASOS obs (IEM) fill the head of the current day when a model run starts after 06Z: temperature
   extremes, and precipitation from the routine hourly reports (counted as snow at 10:1 when the report has
-  snow or ice pellets falling).
+  snow or ice pellets falling). When IEM is down the same reports come from aviationweather.gov.
 """
 import csv
 import datetime as dt
@@ -22,6 +22,20 @@ import numpy as np
 from common import STATION, UTC, climate_day, degree_days, get, post_json
 
 ACIS = "https://data.rcc-acis.org/StnData"
+AWC = "https://aviationweather.gov/api/data/metar"
+IEM_DOWN = []  # the first failed IEM request's error; later IEM calls in the same build skip straight past it
+
+
+def iem_get(url):
+    """IEM is a fill-in source: one short retry, then None for the rest of the build instead of an exception."""
+    if IEM_DOWN:
+        return None
+    try:
+        return get(url, tries=2, timeout=40)
+    except Exception as e:
+        IEM_DOWN.append(f"{type(e).__name__}: {e}"[:150])
+        print(f"IEM unreachable ({IEM_DOWN[0]}); going on without it")
+        return None
 
 
 def _num(x):
@@ -58,7 +72,10 @@ def acis_daily(sdate, edate):
 
 def cli_daily(year):
     """Official NWS daily climate report values (KMSN), parsed by IEM."""
-    r = json.loads(get(f"https://mesonet.agron.iastate.edu/json/cli.py?station=K{STATION['id']}&year={year}"))
+    b = iem_get(f"https://mesonet.agron.iastate.edu/json/cli.py?station=K{STATION['id']}&year={year}")
+    if b is None:
+        return {}
+    r = json.loads(b)
     out = {}
     for row in r["results"]:
         hi, lo = _num(row.get("high")), _num(row.get("low"))
@@ -68,9 +85,9 @@ def cli_daily(year):
     return out
 
 
-def observed(sdate, today):
+def observed(sdate, today, fallback=None):
     """Completed observed days sdate..today-1: ACIS first, NWS CLI for the days (or the precip/snowfall
-    values) ACIS doesn't have yet."""
+    values) ACIS doesn't have yet, then `fallback` ({date: row}, the last build's obs) for any still missing."""
     obs = acis_daily(sdate, today - dt.timedelta(days=1))
     days = [sdate + dt.timedelta(days=i) for i in range((today - sdate).days)]
     missing = [d for d in days if d not in obs or obs[d]["pcpn"] is None or obs[d]["snow"] is None]
@@ -87,6 +104,13 @@ def observed(sdate, today):
                 for k in ("pcpn", "snow"):
                     if obs[d][k] is None:
                         obs[d][k] = cli[d][k]
+    for d, f in (fallback or {}).items():
+        if d not in obs:
+            obs[d] = {k: f.get(k) for k in ("tmax", "tmin", "pcpn", "snow", "src")}
+        else:
+            for k in ("pcpn", "snow"):
+                if obs[d][k] is None and f.get(k) is not None:
+                    obs[d][k] = f[k]
     rows = []
     for d in sorted(obs):
         o = obs[d]
@@ -143,6 +167,34 @@ def fdd_climatology():
     return sm
 
 
+def metar_rows(iem_url, t0, routine_only):
+    """KMSN reports from t0 on as IEM CSV rows (valid, tmpf, p01i, wxcodes as strings): from IEM, or when IEM is
+    down rebuilt from aviationweather.gov's METAR feed (the last ~15 days), with temperature from the 0.1 °C
+    T-group and precipitation from the P-group (no P-group in a routine report = none fell; P0000 = trace)."""
+    b = iem_get(iem_url)
+    if b is not None:
+        return list(csv.DictReader(io.StringIO(b.decode())))
+    hours = int((dt.datetime.now(UTC) - t0).total_seconds() // 3600) + 2
+    rows = []
+    for m in json.loads(get(f"{AWC}?ids=K{STATION['id']}&format=json&hours={hours}")):
+        raw = m.get("rawOb") or ""
+        if routine_only and m.get("metarType") != "METAR":
+            continue
+        tg = re.search(r" T([01])(\d{3})([01])(\d{3})\b", raw)
+        c = (-1 if tg.group(1) == "1" else 1) * int(tg.group(2)) / 10 if tg else m.get("temp")
+        pg = re.search(r" P(\d{4}|////)\b", raw)
+        if " PNO" in raw or (pg and pg.group(1) == "////"):
+            p = "M"
+        elif pg:
+            p = "T" if pg.group(1) == "0000" else f"{int(pg.group(1)) / 100:.2f}"
+        else:
+            p = "0.00"
+        rows.append({"valid": dt.datetime.fromtimestamp(m["obsTime"], UTC).strftime("%Y-%m-%d %H:%M"),
+                     "tmpf": "M" if c is None else f"{c * 9 / 5 + 32:.1f}", "p01i": p,
+                     "wxcodes": m.get("wxString") or ""})
+    return rows
+
+
 def hourly_obs(t0, t1):
     """(max, min) °F of ASOS temperatures in [t0, t1] (routine + special METARs), or None if too sparse."""
     url = ("https://mesonet.agron.iastate.edu/cgi-bin/request/asos.py?"
@@ -151,7 +203,7 @@ def hourly_obs(t0, t1):
            f"&minute2=1&tz=Etc/UTC&format=onlycomma&latlon=no&missing=M&trace=T"
            f"&report_type=3&report_type=4")
     temps, times = [], []
-    for row in csv.DictReader(io.StringIO(get(url).decode())):
+    for row in metar_rows(url, t0, routine_only=False):
         v = _num(row["tmpf"])
         if v is None:
             continue
@@ -178,7 +230,7 @@ def hourly_precip(t0, t1):
            f"&minute2=0&tz=Etc/UTC&format=onlycomma&latlon=no&missing=M&trace=T&report_type=3")
     p = sn = 0.0
     n = 0
-    for row in csv.DictReader(io.StringIO(get(url).decode())):
+    for row in metar_rows(url, t0, routine_only=True):
         t = dt.datetime.strptime(row["valid"], "%Y-%m-%d %H:%M").replace(tzinfo=UTC)
         if not t0 <= t < t1:
             continue

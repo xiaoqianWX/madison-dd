@@ -20,13 +20,20 @@ const SVGNS = "http://www.w3.org/2000/svg";
 const MON = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 const WD = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"];
 
-const state = { metric: "hdd", mode: "total", span: "focus", period: "all", gefs: "35", ec46: "on", lakes: "off" };
-// GEFS length: "35" (whole run), "16" (to 384 h, the other models' horizon) or "off"; remembered per browser
-const GEFS_KEY = "madison-dd:gefs";
-try { const v = localStorage.getItem(GEFS_KEY); if (["35", "16", "off"].includes(v)) state.gefs = v; } catch (e) { /* storage blocked */ }
-// ECMWF 46-day ensemble (S2S archive, ~3 days old): shown unless switched off; remembered per browser
-const EC46_KEY = "madison-dd:ec46";
-try { if (localStorage.getItem(EC46_KEY) === "off") state.ec46 = "off"; } catch (e) { /* storage blocked */ }
+const state = { metric: "hdd", mode: "total", span: "focus", period: "all", ext: "full", lakes: "off" };
+// Extended-range ensembles (GEFS 35 days, ECMWF 46 days): "full", "16" (the page's first 16 forecast days, the
+// other models' horizon) or "off"; remembered per browser
+const EXT_KEY = "madison-dd:ext";
+try {
+  let v = localStorage.getItem(EXT_KEY);
+  if (v == null) { // carry over the old separate GEFS setting once
+    const g = localStorage.getItem("madison-dd:gefs");
+    v = g === "16" || g === "off" ? g : null;
+    if (v) localStorage.setItem(EXT_KEY, v);
+  }
+  localStorage.removeItem("madison-dd:gefs"); localStorage.removeItem("madison-dd:ec46");
+  if (["full", "16", "off"].includes(v)) state.ext = v;
+} catch (e) { /* storage blocked */ }
 // Lake ice card and FDD-chart thresholds: off unless asked for; remembered per browser
 const LAKES_KEY = "madison-dd:lakes";
 try { if (localStorage.getItem(LAKES_KEY) === "on") state.lakes = "on"; } catch (e) { /* storage blocked */ }
@@ -93,29 +100,24 @@ function index() {
   applyView();
 }
 
-// Which runs are shown and how far: the GEFS control can cut GEFS to its first 384 h or hide it, the ECMWF 46d
-// control hides that run. Every view
-// reads m.last (sums and member totals stop there), D.shown (rows and tiles) and D.live (chart lines).
+// Which runs are shown and how far: the extended-range control cuts the ensembles (GEFS, ECMWF 46d) to their
+// first 384 h or hides them. Every view reads m.last (sums and member totals stop there), D.shown (rows and
+// tiles) and D.live (chart lines).
 function applyView() {
   for (const m of D.models) {
     m.last = m.fullLast;
-    m.hidden = (m.id === "gefs" && state.gefs === "off") || (m.id === "ec46" && state.ec46 === "off");
+    m.hidden = !!m.members && state.ext === "off";
     if (m.hidden) m.last = m.first - 1;
-    else if (m.id === "gefs" && state.gefs === "16" && m.init) {
-      // last climate day ending (06Z next day) no later than init + 384 h
-      const cut = Math.floor((Date.parse(m.init) + (384 - 6) * 36e5) / 864e5) - 1;
-      m.last = Math.min(m.fullLast, cut);
-    }
+    // the page's first 16 forecast days, where GFS ends; an older run (ECMWF 46d is ~2.5 days behind) still
+    // fills the 1-14 day columns
+    else if (m.members && state.ext === "16") m.last = Math.min(m.fullLast, D.lastObs + 16);
   }
   D.shown = D.models.filter((m) => !m.hidden);
   D.live = D.shown.filter((m) => m.last >= m.first);
   D.maxDay = Math.max(D.lastObs + 1, ...D.live.map((m) => m.last));
-  const ctl = document.getElementById("gefs");
-  ctl.hidden = !D.models.some((m) => m.id === "gefs" && !m.error && m.fullLast >= m.first);
-  for (const b of ctl.querySelectorAll("button")) b.setAttribute("aria-checked", String(b.dataset.v === state.gefs));
-  const ec = document.getElementById("ec46");
-  ec.hidden = !D.models.some((m) => m.id === "ec46" && !m.error && m.fullLast >= m.first);
-  for (const b of ec.querySelectorAll("button")) b.setAttribute("aria-checked", String(b.dataset.v === state.ec46));
+  const ctl = document.getElementById("ext");
+  ctl.hidden = !D.models.some((m) => m.members && !m.error && m.fullLast >= m.first);
+  for (const b of ctl.querySelectorAll("button")) b.setAttribute("aria-checked", String(b.dataset.v === state.ext));
 }
 
 function season(metric) {
@@ -1051,7 +1053,7 @@ function drawAll() {
 }
 
 function wire() {
-  for (const id of ["metric", "mode", "span", "period", "gefs", "ec46", "lakes-ctl"]) {
+  for (const id of ["metric", "mode", "span", "period", "ext", "lakes-ctl"]) {
     const g = document.getElementById(id);
     const key = id === "lakes-ctl" ? "lakes" : id;
     g.addEventListener("click", (ev) => {
@@ -1059,8 +1061,8 @@ function wire() {
       if (!b) return;
       state[key] = b.dataset.v;
       for (const x of g.querySelectorAll("button")) x.setAttribute("aria-checked", String(x === b));
-      if (key === "gefs" || key === "ec46") {
-        try { localStorage.setItem(key === "gefs" ? GEFS_KEY : EC46_KEY, state[key]); } catch (e) { /* storage blocked */ }
+      if (key === "ext") {
+        try { localStorage.setItem(EXT_KEY, state.ext); } catch (e) { /* storage blocked */ }
         applyView();
       }
       if (key === "lakes") { try { localStorage.setItem(LAKES_KEY, state.lakes); } catch (e) { /* storage blocked */ } }

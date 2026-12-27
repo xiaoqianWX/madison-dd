@@ -91,19 +91,21 @@ def main():
     first = min(dt.date.fromisoformat(s["start"]) for s in seas.values())
     last = max(dt.date.fromisoformat(s["end"]) for s in seas.values())
 
+    prev_data = {}
+    if A.out.exists():
+        try:
+            prev_data = json.loads(A.out.read_text())
+        except Exception:
+            pass
     t = time.time()
-    observed = obs.observed(first, today)
+    # the last build's obs stand in for values neither ACIS nor NWS CLI can give right now (IEM down)
+    observed = obs.observed(first, today, {dt.date.fromisoformat(o["date"]): o for o in prev_data.get("obs", [])})
     last_obs = dt.date.fromisoformat(observed[-1]["date"])
     norms = obs.normals(first, max(last, today + dt.timedelta(days=20)))
     print(f"obs {observed[0]['date']}..{last_obs} ({len(observed)} d), normals {len(norms)} d, "
           f"{time.time() - t:.0f} s")
 
-    old = {}
-    if A.out.exists():
-        try:
-            old = {m["id"]: m for m in json.loads(A.out.read_text()).get("models", [])}
-        except Exception:
-            pass
+    old = {m["id"]: m for m in prev_data.get("models", [])}
 
     def carry(prev, note=None):
         """Reuse a run already in data.json, minus the days observed since."""
